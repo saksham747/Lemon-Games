@@ -1,7 +1,7 @@
 "use strict";
 
 /* =====================================================================
-   HEADSHOT (working title): hold the phone to your forehead, friends give
+   DUM SHARAADS: hold the phone to your forehead, friends give
    clues, tilt forward when you guess the word, backward to skip it.
      1. Settings
      2. Game state and screens
