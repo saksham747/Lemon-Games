@@ -1,86 +1,88 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Bloxorz</title>
-  <style>
-    body {
-      margin: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      background: #222;
-      gap: 20px;
-      padding: 20px;
-      box-sizing: border-box;
-    }
-    #gameContainer {
-      position: relative;
-      max-width: 100%;
-      line-height: 0; /* removes canvas's small inline-baseline gap */
-    }
-    canvas {
-      display: block;
-      background: #333;
-      /* Fixed internal resolution (set via width/height attributes below),
-         but scale visually to fit any screen without touching our drawing math.
-         max-height keeps it from overflowing short/landscape viewports —
-         height:auto still preserves aspect ratio either way, no stretching. */
-      max-width: 100%;
-      max-height: 55vh;
-      height: auto;
-    }
-    #controls {
-      display: none; /* hidden by default — shown only on touch devices below */
-      grid-template-columns: 60px 60px;
-      grid-template-rows: 60px 60px;
-      gap: 6px;
-    }
-
-    /* hover: none  -> primary input can't hover (true for touchscreens, false for mouse/trackpad)
-       pointer: coarse -> primary pointer is imprecise (a finger, not a mouse cursor)
-       Together, these reliably mean "touch is the main way you interact with this device" */
-    @media (hover: none) and (pointer: coarse) {
-      #controls {
-        display: grid;
-      }
-    }
-    #controls button {
-      font-size: 24px;
-      border: none;
-      border-radius: 8px;
-      background: #444;
-      color: white;
-      touch-action: manipulation; /* prevents double-tap-to-zoom delay */
-      user-select: none;
-    }
-    #controls button:active {
-      background: #666;
-    }
-    /* Positions rotated 45° into a diamond: each button sits in the
-       screen corner it actually moves toward (see icons below), not
-       compass N/S/E/W — that's the isometric projection's doing. */
-    #btn-left { grid-column: 1; grid-row: 1; } /* moves NW on screen */
-    #btn-up   { grid-column: 2; grid-row: 1; } /* moves NE on screen */
-    #btn-down { grid-column: 1; grid-row: 2; } /* moves SW on screen */
-    #btn-right{ grid-column: 2; grid-row: 2; } /* moves SE on screen */
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Headshot">
+<title>Headshot (working title)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Cinzel:wght@600;900&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <div id="gameContainer">
-    <canvas id="gameCanvas" width="700" height="450"></canvas>
-  </div>
+<body data-screen="title">
 
-  <div id="controls">
-    <button id="btn-up">↗</button>
-    <button id="btn-left">↖</button>
-    <button id="btn-down">↙</button>
-    <button id="btn-right">↘</button>
-  </div>
+<!-- One <section> per screen. game.js sets data-screen on <body>, and style.css shows the matching one. -->
 
-  <script src="game.js?v=2"></script>
+<section id="title">
+  <h1>Headshot</h1>
+  <p class="billing">Hold the phone to your forehead, screen facing your friends.
+    They give the clues, you guess the word. Tilt forward when you get it, backward to skip.</p>
+  <div class="row">
+    <button type="button" id="start" class="main">Start</button>
+    <button type="button" id="camera" aria-pressed="false">Camera: off</button>
+    <button type="button" id="add">Add to home screen</button>
+  </div>
+  <p class="meta" id="title-meta"></p>
+</section>
+
+<!-- The 3-2-1 of an old film reel: time to get the phone up to your forehead -->
+<section id="leader">
+  <div id="reel"><span id="count">3</span></div>
+  <p class="meta" id="leader-note">Phone to forehead</p>
+</section>
+
+<section id="play">
+  <div id="clapper" aria-hidden="true"><i></i><i></i></div>
+  <div id="slate">
+    <div>Scene <b id="scene"></b></div>
+    <div>Got <b id="score">0</b></div>
+    <div id="clock">Time <b id="time"></b></div>
+  </div>
+  <div id="stage"><span id="word"></span></div>
+  <div id="reminder" hidden>
+    <span>Too cluttered? Add to home screen for a cleaner look</span>
+    <button type="button" id="reminder-add">Add</button>
+    <button type="button" id="reminder-close">Not now</button>
+  </div>
+  <!-- Hidden as soon as the phone's motion sensor is working -->
+  <div class="row" id="tilt-buttons">
+    <button type="button" id="skip">Tilt backward (skip)</button>
+    <button type="button" id="tilt">Tilt forward (got it)</button>
+  </div>
+</section>
+
+<section id="wrap">
+  <h2>That&rsquo;s a wrap</h2>
+  <p id="total"></p>
+  <ul id="credits"></ul>
+  <div class="row">
+    <button type="button" id="again" class="main">Next take</button>
+    <button type="button" id="home">Title screen</button>
+  </div>
+</section>
+
+<div id="rotate">Turn your phone sideways</div>
+
+<!-- Offered before the first round. A <dialog> sits above everything, including the "turn your phone" notice. -->
+<dialog id="install" aria-labelledby="install-title">
+  <h2 id="install-title">Add Headshot to your home screen</h2>
+  <p>It opens like an app, without the browser bars, so there is more room for the word.</p>
+  <p id="install-steps" hidden></p>
+  <div class="row">
+    <button type="button" id="install-add" class="main">Add to home screen</button>
+    <button type="button" id="install-close">Not now</button>
+  </div>
+</dialog>
+
+<script src="words.js"></script>
+<script src="game.js"></script>
 </body>
 </html>
