@@ -3,10 +3,11 @@
 // The bundles. Each is a name and a list of words, and gets its own button in the game.
 // Add words freely, in quotes with a comma after each; order does not matter.
 const WORDS = {
-  // PLACEHOLDERS: replace these with the real Dilli words
-  Dilli: [
-    "Dilli word 1", "Dilli word 2", "Dilli word 3", "Dilli word 4", "Dilli word 5",
-    "Dilli word 6", "Dilli word 7", "Dilli word 8", "Dilli word 9", "Dilli word 10",
+  Dilli: ["Ravi Kishan", "Koffee with Karan", "Baahubali", "Kattapa", "Simmi Aunty", "Salman Khan","Ooo Bhaisaaaab", "Tirri", "Momos", "Seedhe maut", "Bharg",
+     "Chaar diwari", "Aditya Rikhari", "Chandni chowk", "Chhole bhature", "Thar", "Metro", "Delhi Public School", "Bhenchod",
+     "Thhule", "Rishwat", "Theke", "Khamba", "Rohini", "Burari", "Benarsi Patiala", "Challaan", "Hauz Khas", "Telegram", "Lajpat Nagar", "Majnu Ka Tilla",
+      "CP (Connaught Place)", "Banta", "Jugaad", "Chhapri", "Nibba", "Gedi", "Panga", "Bakchodi", "Jhaant Barabar", "Kalesh", "Chomu", "Bawli Gaand", "Cyber Hub", "Zomato", "Kulhad chai", "Dolma Aunty",
+      "Paranthe Wali Gali","Yashwant", "Bun maska", "Jaegar bomb", "Chakhna", "Sutta", "Elfbar", "Karan Aujla", "Diljeet Dosanjh", "Honey Singh", "Delulu","Murthal","Jamnapaar", "Car O Bar",    
   ],
 
   Sports: [

@@ -59,7 +59,11 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .install-steps { margin: 0; padding-left: 1.5em; font-size: 15px; line-height: 1.5; }
 
 #bundles { display: grid; grid-template-columns: 1fr 1fr; }
-#bundles button { min-height: 72px; padding: 0 8px; font-size: 20px; }
+#bundles button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 72px; padding: 12px 8px; font-size: 20px;
+}
+#bundles svg { width: 48px; height: 46px; }
 #bundles button[aria-pressed="true"] { background: var(--gold); color: var(--black); font-weight: 900; }
 button:disabled { opacity: 0.45; }
 #seconds { color: var(--cream); text-align: center; font: 400 44px/1.1 var(--word); }

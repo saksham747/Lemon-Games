@@ -19,7 +19,7 @@
 const TIMER_MIN    = 10;        // the timer slider, in seconds
 const TIMER_MAX    = 120;
 const TIMER_STEP   = 5;
-const TIMER_START  = 60;        // where the slider begins
+const TIMER_START  = 30;        // where the slider begins
 const FIRST_BUNDLE = "Sports";  // the bundle picked to begin with. The bundles themselves are in words.js
 const CUES         = [          // heard at 3, 2 and 1: where each word is in the countdown recording, in seconds
   { word: "Lights", from: 1.18, length: 0.34 },
@@ -88,15 +88,26 @@ function drawWord() {
   return deck.pop();
 }
 
+// The small drawing on each bundle's button, by bundle name. A bundle without one just shows its name.
+const BUNDLE_ART = {
+  // India Gate
+  Dilli: `<path fill="currentColor" d="M16 4h16v3H16zM13 8h22v4H13zM10 13h28v25h-8V25a6 6 0 0 0-12 0v13h-8zM7 39h12v3H7zM29 39h12v3H29z"/>`,
+  // a basketball
+  Sports: `<g fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="24" cy="23" r="17"/>
+    <path d="M24 6v34M7 23h34M12 11c7 7 7 17 0 24M36 11c-7 7-7 17 0 24"/></g>`,
+};
+
 function pickBundle(name) {
   bundle = name;
-  for (const b of $("bundles").children) b.setAttribute("aria-pressed", String(b.textContent === name));
+  for (const b of $("bundles").children) b.setAttribute("aria-pressed", String(b.dataset.name === name));
 }
 
 for (const name of Object.keys(WORDS)) {
   const b = document.createElement("button");
   b.type = "button";
-  b.textContent = name;
+  if (BUNDLE_ART[name]) b.innerHTML = `<svg viewBox="0 0 48 46" aria-hidden="true">${BUNDLE_ART[name]}</svg>`;
+  b.append(name);
+  b.dataset.name = name;
   b.disabled = !WORDS[name].length;      // an empty list cannot be played
   b.addEventListener("click", () => pickBundle(name));
   $("bundles").append(b);
