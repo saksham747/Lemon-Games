@@ -1,7 +1,14 @@
 "use strict";
 
-// The word bank. Each category is a name and a list of words. Add words freely; order does not matter.
+// The bundles. Each is a name and a list of words, and gets its own button in the game.
+// Add words freely, in quotes with a comma after each; order does not matter.
 const WORDS = {
+  // PLACEHOLDERS: replace these with the real Dilli words
+  Dilli: [
+    "Dilli word 1", "Dilli word 2", "Dilli word 3", "Dilli word 4", "Dilli word 5",
+    "Dilli word 6", "Dilli word 7", "Dilli word 8", "Dilli word 9", "Dilli word 10",
+  ],
+
   Sports: [
     // sports
     "Basketball", "Football", "Baseball", "Cricket", "Tennis", "Table tennis", "Badminton", "Volleyball",

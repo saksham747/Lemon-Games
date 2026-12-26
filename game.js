@@ -3,11 +3,12 @@
 /* =====================================================================
    DUM SHARAADS: hold the phone to your forehead, friends give
    clues, tilt forward when you guess the word, backward to skip it.
+   Screens, in order: start menu, bundle and timer, 3-2-1, play, results.
      1. Settings
      2. Game state and screens
-     3. Words
+     3. Bundles and words
      4. A round       (3-2-1, play, results)
-     5. Sound
+     5. Sound         (music, effects and the countdown voice)
      6. Input         (tilting the phone, or the buttons and arrow keys)
      7. Camera        (placeholder: recording will plug in here)
      8. Add to home screen
@@ -15,11 +16,23 @@
    ===================================================================== */
 
 // ---------------------------------------------------------------- 1. SETTINGS
-const ROUND_TIME   = 60;        // seconds per round
-const COUNTDOWN    = 3;         // seconds to get the phone up to your forehead
-const BOARD_TIME   = 0.8;       // seconds the gold "got it" or red "skipped" board stays up before the next word
-const LOW_TIME     = 10;        // the clock turns red and ticks for the last this-many seconds
-const CATEGORY     = "Sports";  // which list in words.js to play
+const TIMER_MIN    = 10;        // the timer slider, in seconds
+const TIMER_MAX    = 120;
+const TIMER_STEP   = 5;
+const TIMER_START  = 60;        // where the slider begins
+const FIRST_BUNDLE = "Sports";  // the bundle picked to begin with. The bundles themselves are in words.js
+const CUES         = ["Lights", "Camera", "Action"];   // spoken and shown at 3, 2 and 1
+const COUNTDOWN    = CUES.length;                      // seconds to get the phone up to your forehead
+const BOARD_TIME   = 0.8;       // seconds the green "got it" or red "skipped" board stays up before the next word
+const LOW_TIME     = 7;         // the clock turns red and tick-tocks for the last this-many seconds
+const OVER_DELAY   = 1;         // seconds the buzzer gets to itself before the game over music
+const MUSIC_VOLUME = 0.5;       // 0 to 1 (iPhones ignore this and use the volume buttons)
+const SOUND_FILES  = {
+  menu: "Sounds/Start menu music.mp3",
+  over: "Sounds/Game over music.mp3",
+  got:  "Sounds/Got it.mp3",
+  skip: "Sounds/Skip.mp3",
+};
 const WORD_MAX_PX  = 300;       // biggest and smallest lettering for the word (it is fitted to the screen)
 const WORD_MIN_PX  = 24;
 const TILT_ANGLE   = 45;        // degrees from the starting position that count as a tilt
@@ -34,9 +47,12 @@ const $ = id => document.getElementById(id);
 const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
                (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // iPads claim to be Macs
 
-let screen_ = "title";    // "title" | "leader" | "play" | "wrap"
+let screen_ = "title";    // "title" | "setup" | "leader" | "play" | "over"
+let bundle = FIRST_BUNDLE;
+let roundTime = TIMER_START;   // seconds per turn, from the slider
 let timeLeft = 0;         // seconds left on this screen's clock (leader and play)
-let boardLeft = 0;        // more than 0 while the gold or red board is showing
+let cued = 0;             // the 3, 2 or 1 announced last
+let boardLeft = 0;        // more than 0 while the green or red board is showing
 let word = "";            // the word on screen now
 let guessed = [];         // words guessed this round
 let skipped = [];         // words skipped this round
@@ -44,14 +60,21 @@ let skipped = [];         // words skipped this round
 function show(name) {
   screen_ = name;
   document.body.dataset.screen = name;
+  // Menus are upright, the game is sideways. Only an installed Android app may turn the screen itself;
+  // everywhere else this is refused, and the "turn your phone" notice does the job.
+  const way = { title: "portrait", setup: "portrait", leader: "landscape", play: "landscape" }[name];
+  if (way && screen.orientation && screen.orientation.lock) screen.orientation.lock(way).catch(() => {});
+  if (name !== "over") music.play(name === "title" || name === "setup" ? "menu" : null);
 }
 
-// ---------------------------------------------------------------- 3. WORDS
-let deck = [];   // shuffled words still to come. It carries over between rounds, so nothing repeats until all are used.
+// ---------------------------------------------------------------- 3. BUNDLES AND WORDS
+const decks = {};   // shuffled words still to come, per bundle. They carry over between rounds, so nothing repeats until all are used.
 
 function drawWord() {
-  if (!deck.length) {
-    deck = WORDS[CATEGORY].filter(w => w !== word);
+  let deck = decks[bundle];
+  if (!deck || !deck.length) {
+    const all = WORDS[bundle];
+    deck = decks[bundle] = all.length > 1 ? all.filter(w => w !== word) : [...all];
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -60,6 +83,31 @@ function drawWord() {
   return deck.pop();
 }
 
+function pickBundle(name) {
+  bundle = name;
+  for (const b of $("bundles").children) b.setAttribute("aria-pressed", String(b.textContent === name));
+}
+
+for (const name of Object.keys(WORDS)) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = name;
+  b.disabled = !WORDS[name].length;      // an empty list cannot be played
+  b.addEventListener("click", () => pickBundle(name));
+  $("bundles").append(b);
+}
+pickBundle(FIRST_BUNDLE);
+
+function setTimer() {
+  roundTime = Number($("timer").value);
+  $("seconds").textContent = roundTime + " seconds";
+}
+Object.assign($("timer"), { min: TIMER_MIN, max: TIMER_MAX, step: TIMER_STEP, value: TIMER_START });
+$("timer-min").textContent = TIMER_MIN;
+$("timer-max").textContent = TIMER_MAX;
+$("timer").addEventListener("input", setTimer);
+setTimer();
+
 // Makes the word as big as the board allows. Only spaces can break a line, so a single word is never split.
 function fitWord() {
   const box = $("stage"), el = $("word");
@@ -67,7 +115,7 @@ function fitWord() {
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     el.style.fontSize = mid + "px";
-    if (el.offsetWidth <= box.clientWidth && el.offsetHeight <= box.clientHeight) lo = mid; else hi = mid - 1;
+    if (el.offsetWidth <= box.clientWidth - 24 && el.offsetHeight <= box.clientHeight) lo = mid; else hi = mid - 1;
   }
   el.style.fontSize = lo + "px";
 }
@@ -80,21 +128,23 @@ function setWord(text) {
 // ---------------------------------------------------------------- 4. A ROUND
 function startLeader() {
   timeLeft = COUNTDOWN;
+  cued = 0;           // update() announces each number, so nothing is said until the phone is sideways
   $("count").textContent = COUNTDOWN;
+  $("cue").textContent = "";
+  $("loading").style.setProperty("--done", "0%");
   show("leader");
   wake.on();
-  beep(660, 0.12);
 }
 
 function startPlay() {
-  timeLeft = ROUND_TIME;
+  timeLeft = roundTime;
   boardLeft = 0;
   guessed = [];
   skipped = [];
   word = drawWord();
-  $("scene").textContent = CATEGORY;
+  $("bundle-name").textContent = bundle;
   $("score").textContent = "0";
-  $("time").textContent = ROUND_TIME;
+  $("time").textContent = roundTime;
   $("clock").classList.remove("low");
   $("play").classList.remove("correct", "skipped");
   show("play");       // must be visible before the word can be measured
@@ -119,8 +169,7 @@ function tiltForward() {
   guessed.push(word);
   $("score").textContent = guessed.length;
   showBoard("correct", "Got it!");
-  beep(880, 0.12);
-  beep(1320, 0.25, 0.12);
+  effect("got");
 }
 
 // A skip. The same, for "tilted backward". It costs nothing but the moment the red board is up.
@@ -128,8 +177,7 @@ function tiltBackward() {
   if (!canTilt()) return;
   skipped.push(word);
   showBoard("skipped", "Skipped");
-  beep(440, 0.12);
-  beep(294, 0.25, 0.12);
+  effect("skip");
 }
 
 function nextWord() {
@@ -142,19 +190,20 @@ function endRound() {
   camera.stopRecording();
   wake.off();
   install.hideReminder();
-  beep(220, 0.7);
+  buzzer();
+  music.play("over", OVER_DELAY);
   const n = guessed.length;
   $("total").textContent = n === 1 ? "1 word guessed" : n + " words guessed";
   const items = guessed.map(w => [w, ""]);
   items.push(...skipped.map(w => [w + " (skipped)", "missed"]));
   if (boardLeft <= 0) items.push([word + " (ran out of time)", "missed"]);
-  $("credits").replaceChildren(...items.map(([text, cls]) => {
+  $("results").replaceChildren(...items.map(([text, cls]) => {
     const li = document.createElement("li");
     li.textContent = text;
     li.className = cls;
     return li;
   }));
-  show("wrap");
+  show("over");
 }
 
 function update(dt) {
@@ -165,45 +214,123 @@ function update(dt) {
 
   if (screen_ === "leader") {
     if (timeLeft === 0) { startPlay(); return; }
-    $("reel").style.setProperty("--sweep", (now - timeLeft) * 360 + "deg");
-    if (now !== before) { $("count").textContent = now; beep(660, 0.12); }
+    $("loading").style.setProperty("--done", (1 - timeLeft / COUNTDOWN) * 100 + "%");
+    if (now !== cued) {
+      cued = now;
+      const cue = CUES[COUNTDOWN - now];
+      $("count").textContent = now;
+      $("cue").textContent = cue;
+      beep(660, 0.12);
+      say(cue);
+    }
     return;
   }
 
   if (timeLeft === 0) { endRound(); return; }
   if (now !== before) {
     $("time").textContent = now;
-    if (now <= LOW_TIME) { $("clock").classList.add("low"); beep(440, 0.06); }
+    if (now <= LOW_TIME) { $("clock").classList.add("low"); tickTock(); }
   }
   if (boardLeft > 0) {
     boardLeft -= dt;
     if (boardLeft <= 0) nextWord();
   }
-  install.updateReminder(ROUND_TIME - timeLeft);
+  install.updateReminder(roundTime - timeLeft);
 }
 
 // ---------------------------------------------------------------- 5. SOUND
-// Plain beeps. They matter: the player holding the phone cannot see the screen.
+// Sound matters: the player holding the phone cannot see the screen.
 let audio = null;
+const effects = {};     // the short sounds, loaded and ready to play the moment the phone tilts
 
-// Phones only allow sound after a tap, so the Start buttons call this.
+// Phones only allow sound after a tap, so every tap calls this. Only the first one does the work.
 function unlockAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (!audio && AC) audio = new AC();
+  if (!audio && AC) {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";   // iPhone: play even when set to silent
+    audio = new AC();
+    for (const name of ["got", "skip"]) {
+      fetch(encodeURI(SOUND_FILES[name])).then(r => r.arrayBuffer()).then(data => audio.decodeAudioData(data))
+        .then(sound => { effects[name] = sound; }, () => {});    // not loaded: effect() beeps instead
+    }
+  }
   if (audio && audio.state !== "running") audio.resume();
+  music.resume();
+}
+for (const type of ["touchend", "click", "keydown"]) document.addEventListener(type, unlockAudio, true);
+
+// Background music: one player for all tracks, because iPhones unlock each player separately
+const music = {
+  player: new Audio(),
+  track: null,
+  timer: 0,
+  play(name, delay = 0) {
+    clearTimeout(this.timer);
+    if (name === this.track) return;       // the start menu music runs on through both menus
+    this.track = null;
+    this.player.pause();
+    if (!name) return;
+    const begin = () => {
+      this.track = name;
+      this.player.src = encodeURI(SOUND_FILES[name]);
+      this.player.loop = name === "menu";
+      this.player.volume = MUSIC_VOLUME;
+      this.resume();
+    };
+    if (delay) this.timer = setTimeout(begin, delay * 1000); else begin();
+  },
+  resume() {
+    if (this.track && this.player.paused && !this.player.ended && !document.hidden) this.player.play().catch(() => {});
+  },
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { music.player.pause(); return; }
+  music.resume();
+  if (audio) audio.resume();
+});
+
+function effect(name) {
+  if (!audio) return;
+  if (!effects[name]) { beep(name === "got" ? 1320 : 294, 0.25); return; }
+  const source = audio.createBufferSource();
+  source.buffer = effects[name];
+  source.connect(audio.destination);
+  source.start();
 }
 
-function beep(freq, length, delay = 0) {
+// The phone's own voice, for the countdown
+function say(text) {
+  if (!window.speechSynthesis) return;
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = "en-US";
+  speech.rate = 1.1;
+  speechSynthesis.speak(speech);
+}
+
+// hold: stay at full volume until the end, instead of fading like a bell
+function beep(freq, length, { delay = 0, type = "triangle", hold = false } = {}) {
   if (!audio) return;
   const t = audio.currentTime + delay, osc = audio.createOscillator(), gain = audio.createGain();
-  osc.type = "triangle";
+  osc.type = type;
   osc.frequency.value = freq;
   gain.gain.setValueAtTime(0.3, t);
+  if (hold) gain.gain.setValueAtTime(0.3, t + length - 0.05);
   gain.gain.exponentialRampToValueAtTime(0.001, t + length);
   osc.connect(gain);
   gain.connect(audio.destination);
   osc.start(t);
   osc.stop(t + length);
+}
+
+// One second of clock: tick, then tock half a second later
+function tickTock() {
+  beep(1900, 0.05, { type: "square" });
+  beep(1300, 0.05, { type: "square", delay: 0.5 });
+}
+
+function buzzer() {
+  beep(110, 0.9, { type: "sawtooth", hold: true });
+  beep(117, 0.9, { type: "sawtooth", hold: true });   // slightly out of tune, for the rattle
 }
 
 // ---------------------------------------------------------------- 6. INPUT
@@ -292,14 +419,21 @@ let starting = false;     // true while the phone is asking about motion access
 async function startRound() {
   if (starting) return;
   starting = true;
-  unlockAudio();
+  // iPhones only let the voice speak later if it first spoke during a tap, so say nothing, silently
+  if (window.speechSynthesis) {
+    const hush = new SpeechSynthesisUtterance(" ");
+    hush.volume = 0;
+    speechSynthesis.speak(hush);
+  }
   const ok = await motion.enable();
   starting = false;
   $("leader-note").textContent = ok ? "Phone to forehead" : "Motion is off, so use the buttons";
   startLeader();
 }
 
-$("start").addEventListener("click", startRound);
+$("start").addEventListener("click", () => show("setup"));
+$("back").addEventListener("click", () => show("title"));
+$("play-button").addEventListener("click", startRound);
 $("again").addEventListener("click", startRound);
 $("home").addEventListener("click", () => show("title"));
 $("tilt").addEventListener("click", tiltForward);          // for when there is no motion sensor
@@ -334,37 +468,37 @@ const install = {
   done: navigator.standalone === true ||      // already opened from the home screen
         matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches,
 
-  steps() {
-    return IS_IOS
-      ? "Tap the Share button (a square with an arrow, sometimes behind the ••• button), then “Add to Home Screen”. If it is not there, open this page in Safari."
-      : "Open your browser’s menu, then tap “Add to Home screen” or “Install”.";
-  },
+  steps: IS_IOS
+    ? ["Tap the Share button: a square with an arrow, sometimes behind •••. (Not there? Open this page in Safari.)",
+       "Tap “Add to Home Screen”.",
+       "Open Dum Sharaads from its new icon."]
+    : ["Open your browser’s menu.",
+       "Tap “Add to Home screen” or “Install”.",
+       "Open Dum Sharaads from its new icon."],
 
-  open(withSteps) {
-    $("install-steps").textContent = this.steps();
-    $("install-steps").hidden = !withSteps;
-    $("install-add").hidden = withSteps;
-    $("install-close").textContent = withSteps ? "Done" : "Not now";
-    if (!$("install").open) $("install").showModal();
+  // The start menu always shows the steps. The button joins them once the browser offers its own prompt.
+  refresh() {
+    $("add-panel").hidden = this.done;
+    $("add").hidden = !this.prompt;
   },
 
   async add() {
     this.hideReminder();
-    if (!this.prompt) { this.open(true); return; }
+    if (!this.prompt) { $("install").showModal(); return; }
     const prompt = this.prompt;
     this.prompt = null;          // each one can only be used once
     this.prompting = true;
-    $("install").close();
+    this.refresh();
     try {
       await prompt.prompt();
       if ((await prompt.userChoice).outcome === "accepted") this.finish();
-    } catch { this.open(true); } // the browser refused, so explain how to do it by hand
+    } catch { $("install").showModal(); } // the browser refused, so explain how to do it by hand
     finally { this.prompting = false; }
   },
 
   finish() {
     this.done = true;
-    $("add").hidden = true;
+    this.refresh();
     this.hideReminder();
     $("install").close();
   },
@@ -384,22 +518,27 @@ const install = {
   },
 };
 
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); install.prompt = e; });
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); install.prompt = e; install.refresh(); });
 addEventListener("appinstalled", () => install.finish());
 $("add").addEventListener("click", () => install.add());
-$("install-add").addEventListener("click", () => install.add());
 $("install-close").addEventListener("click", () => $("install").close());
 $("reminder-add").addEventListener("click", () => install.add());
 $("reminder-close").addEventListener("click", () => install.hideReminder());
 
-if (install.done) $("add").hidden = true;
-else install.open(false);
+for (const list of document.querySelectorAll(".install-steps")) {
+  list.append(...install.steps.map(text => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  }));
+}
+install.refresh();
 
 // ---------------------------------------------------------------- 9. MAIN LOOP
-// The clock waits while a phone is upright, because the "turn your phone" notice is covering the game,
+// The clock waits while a phone is upright, because the "turn your phone" notice covers the 3-2-1 and the round,
 // and while the home screen instructions or prompt are open.
 const upright = matchMedia("(orientation: portrait) and (pointer: coarse)");
-const paused = () => upright.matches || install.prompting || $("install").open;
+const paused = () => (upright.matches && (screen_ === "leader" || screen_ === "play")) || install.prompting || $("install").open;
 
 let lastTime = performance.now();
 function frame(now) {
@@ -417,5 +556,5 @@ if (document.fonts) document.fonts.ready.then(() => {
   document.fonts.load('40px "Anton"').then(refit, () => {});
 });
 
-$("title-meta").textContent = `Now showing: ${CATEGORY}. ${ROUND_TIME} seconds a round.`;
+show("title");     // the music starts here if the browser allows it, otherwise at the first tap
 requestAnimationFrame(frame);
