@@ -101,9 +101,15 @@ button:disabled { opacity: 0.45; }
 @keyframes clap { 60%, 100% { transform: rotate(0deg); } }
 
 #slate {
-  align-self: stretch; display: flex; justify-content: space-between; gap: 16px; padding: 8px 0;
+  align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0;
   border-bottom: 2px solid var(--cream); font-size: clamp(14px, 2.2vw, 22px);
 }
+/* Press and hold: the button fills from the left while it is held. game.js sets --hold, the time it takes. */
+#end {
+  min-height: 38px; padding: 0 18px; font-size: inherit; touch-action: none; -webkit-touch-callout: none;
+  background: linear-gradient(var(--dim), var(--dim)) no-repeat 0 0 / 0% 100%;
+}
+#end.holding { background-size: 100% 100%; transition: background-size var(--hold) linear; }
 #slate b { margin-left: 0.3em; font: 400 1.25em var(--word); font-variant-numeric: tabular-nums; }
 #clock.low { color: var(--red); }
 
@@ -143,18 +149,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.75); }
 }
 #results .missed { color: var(--dim); }
 
-/* ---- Esc: sits on the clapperboard stripes, so it covers nothing that matters ---- */
-#quit {
-  display: none; position: absolute; z-index: 11; min-height: 40px; padding: 0 16px; background: var(--black); font-size: 14px;
-  top: max(10px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
-}
-[data-screen="leader"] #quit, [data-screen="play"] #quit { display: block; }
-
 /* ---- Phone held upright ---- */
 #rotate {
   display: none; position: absolute; inset: 0; z-index: 10; place-content: center; gap: 14px; padding: 24px;
   background: var(--black); color: var(--gold); font-size: 24px; text-align: center;
 }
+#rotate button { justify-self: center; }
 #rotate small { color: var(--cream); font-size: 16px; }
 @media (orientation: portrait) and (pointer: coarse) {
   [data-screen="leader"] #rotate, [data-screen="play"] #rotate { display: grid; }

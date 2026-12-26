@@ -28,6 +28,7 @@ const CUES         = [          // heard at 3, 2 and 1: where each word is in th
 ];
 const COUNTDOWN    = CUES.length;                      // seconds to get the phone up to your forehead
 const BOARD_TIME   = 0.8;       // seconds the gold "got it" or red "skipped" board stays up before the next word
+const END_HOLD     = 2;         // seconds the End button must be held, so a stray finger does not end the round
 const LOW_TIME     = 7;         // the clock turns red and tick-tocks for the last this-many seconds
 const OVER_DELAY   = 1;         // seconds the buzzer gets to itself before the game over music
 const MUSIC_VOLUME = 0.5;       // 0 to 1 (iPhones ignore this and use the volume buttons)
@@ -202,12 +203,13 @@ function nextWord() {
 }
 
 function stopRound() {
+  hold.stop();
   camera.stopRecording();
   wake.off();
   install.hideReminder();
 }
 
-// Esc: drop this round without a score and go back to the bundle and timer screen
+// Back, on the "turn your phone" notice: drop this round without a score and go back to the bundle and timer screen
 function quitRound() {
   if (screen_ !== "leader" && screen_ !== "play") return;
   stopRound();
@@ -223,7 +225,7 @@ function endRound() {
   $("total").textContent = n === 1 ? "1 word guessed" : n + " words guessed";
   const items = guessed.map(w => [w, ""]);
   items.push(...skipped.map(w => [w + " (skipped)", "missed"]));
-  if (boardLeft <= 0) items.push([word + " (ran out of time)", "missed"]);
+  if (boardLeft <= 0) items.push([word + (timeLeft > 0 ? " (round ended)" : " (ran out of time)"), "missed"]);
   $("results").replaceChildren(...items.map(([text, cls]) => {
     const li = document.createElement("li");
     li.textContent = text;
@@ -479,6 +481,28 @@ $("back").addEventListener("click", () => show("title"));
 $("play-button").addEventListener("click", startRound);
 $("again").addEventListener("click", startRound);
 $("home").addEventListener("click", () => show("title"));
+// The End button: held for END_HOLD seconds it goes to the results, with the score so far
+const hold = {
+  timer: 0,
+  start() {
+    if (screen_ !== "play" || paused()) return;
+    this.stop();
+    $("end").classList.add("holding");
+    this.timer = setTimeout(() => { if (screen_ === "play") endRound(); }, END_HOLD * 1000);
+  },
+  stop() {
+    clearTimeout(this.timer);
+    $("end").classList.remove("holding");
+  },
+};
+$("end").style.setProperty("--hold", END_HOLD + "s");
+$("end").addEventListener("pointerdown", () => hold.start());
+for (const type of ["pointerup", "pointercancel", "pointerleave", "blur"]) $("end").addEventListener(type, () => hold.stop());
+$("end").addEventListener("contextmenu", e => e.preventDefault());    // a long press would open a menu
+const isHoldKey = e => e.key === "Escape" || (e.target === $("end") && (e.key === "Enter" || e.key === " "));
+addEventListener("keyup", e => { if (isHoldKey(e)) hold.stop(); });
+addEventListener("blur", () => hold.stop());
+
 $("quit").addEventListener("click", quitRound);
 $("tilt").addEventListener("click", tiltForward);          // for when there is no motion sensor
 $("skip").addEventListener("click", tiltBackward);
@@ -486,7 +510,7 @@ addEventListener("keydown", e => {                         // the same on a comp
   if (e.repeat) return;
   if (e.key === "ArrowDown") tiltForward();
   if (e.key === "ArrowUp") tiltBackward();
-  if (e.key === "Escape" && !$("install").open) quitRound();   // with the instructions open, Esc closes those
+  if (isHoldKey(e)) hold.start();
 });
 
 // ---------------------------------------------------------------- 7. CAMERA
