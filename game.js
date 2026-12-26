@@ -514,7 +514,7 @@ addEventListener("keydown", e => {                         // the same on a comp
 });
 
 // ---------------------------------------------------------------- 7. CAMERA
-// PLACEHOLDER, for later: the button is hidden in index.html, and nothing is recorded yet.
+// PLACEHOLDER: the button only remembers your choice. Nothing is recorded yet.
 const camera = {
   on: false,
   toggle() {
