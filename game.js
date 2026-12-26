@@ -21,9 +21,13 @@ const TIMER_MAX    = 120;
 const TIMER_STEP   = 5;
 const TIMER_START  = 60;        // where the slider begins
 const FIRST_BUNDLE = "Sports";  // the bundle picked to begin with. The bundles themselves are in words.js
-const CUES         = ["Lights", "Camera", "Action"];   // spoken and shown at 3, 2 and 1
+const CUES         = [          // heard at 3, 2 and 1: where each word is in the countdown recording, in seconds
+  { word: "Lights", from: 1.18, length: 0.34 },
+  { word: "Camera", from: 1.92, length: 0.55 },
+  { word: "Action", from: 2.84, length: 0.55 },
+];
 const COUNTDOWN    = CUES.length;                      // seconds to get the phone up to your forehead
-const BOARD_TIME   = 0.8;       // seconds the green "got it" or red "skipped" board stays up before the next word
+const BOARD_TIME   = 0.8;       // seconds the gold "got it" or red "skipped" board stays up before the next word
 const LOW_TIME     = 7;         // the clock turns red and tick-tocks for the last this-many seconds
 const OVER_DELAY   = 1;         // seconds the buzzer gets to itself before the game over music
 const MUSIC_VOLUME = 0.5;       // 0 to 1 (iPhones ignore this and use the volume buttons)
@@ -32,6 +36,7 @@ const SOUND_FILES  = {
   over: "Sounds/Game over music.mp3",
   got:  "Sounds/Got it.mp3",
   skip: "Sounds/Skip.mp3",
+  countdown: "Sounds/Lights Camera Action.mp3",
 };
 const WORD_MAX_PX  = 300;       // biggest and smallest lettering for the word (it is fitted to the screen)
 const WORD_MIN_PX  = 24;
@@ -52,7 +57,7 @@ let bundle = FIRST_BUNDLE;
 let roundTime = TIMER_START;   // seconds per turn, from the slider
 let timeLeft = 0;         // seconds left on this screen's clock (leader and play)
 let cued = 0;             // the 3, 2 or 1 announced last
-let boardLeft = 0;        // more than 0 while the green or red board is showing
+let boardLeft = 0;        // more than 0 while the gold or red board is showing
 let word = "";            // the word on screen now
 let guessed = [];         // words guessed this round
 let skipped = [];         // words skipped this round
@@ -130,8 +135,7 @@ function startLeader() {
   timeLeft = COUNTDOWN;
   cued = 0;           // update() announces each number, so nothing is said until the phone is sideways
   $("count").textContent = COUNTDOWN;
-  $("cue").textContent = "";
-  $("loading").style.setProperty("--done", "0%");
+  $("reel").style.setProperty("--sweep", "0deg");
   show("leader");
   wake.on();
 }
@@ -214,14 +218,13 @@ function update(dt) {
 
   if (screen_ === "leader") {
     if (timeLeft === 0) { startPlay(); return; }
-    $("loading").style.setProperty("--done", (1 - timeLeft / COUNTDOWN) * 100 + "%");
+    $("reel").style.setProperty("--sweep", (now - timeLeft) * 360 + "deg");
     if (now !== cued) {
       cued = now;
       const cue = CUES[COUNTDOWN - now];
       $("count").textContent = now;
-      $("cue").textContent = cue;
-      beep(660, 0.12);
-      say(cue);
+      if (effects.countdown) sayCue(cue);
+      else { beep(660, 0.12); say(cue.word); }
     }
     return;
   }
@@ -249,9 +252,9 @@ function unlockAudio() {
   if (!audio && AC) {
     if (navigator.audioSession) navigator.audioSession.type = "playback";   // iPhone: play even when set to silent
     audio = new AC();
-    for (const name of ["got", "skip"]) {
+    for (const name of ["got", "skip", "countdown"]) {
       fetch(encodeURI(SOUND_FILES[name])).then(r => r.arrayBuffer()).then(data => audio.decodeAudioData(data))
-        .then(sound => { effects[name] = sound; }, () => {});    // not loaded: effect() beeps instead
+        .then(sound => { effects[name] = sound; }, () => {});    // not loaded: a beep or the voice stands in
     }
   }
   if (audio && audio.state !== "running") audio.resume();
@@ -298,7 +301,24 @@ function effect(name) {
   source.start();
 }
 
-// The phone's own voice, for the countdown
+// Plays one word of the countdown recording. The recording is quiet, so it is turned up as far as it goes undistorted.
+let cueGain = 0;
+function sayCue(cue) {
+  const sound = effects.countdown;
+  if (!cueGain) {
+    let peak = 0.05;
+    for (const v of sound.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
+    cueGain = 0.9 / peak;
+  }
+  const source = audio.createBufferSource(), gain = audio.createGain();
+  source.buffer = sound;
+  gain.gain.value = cueGain;
+  source.connect(gain);
+  gain.connect(audio.destination);
+  source.start(0, cue.from, cue.length);
+}
+
+// The phone's own voice, for the countdown if the recording did not load
 function say(text) {
   if (!window.speechSynthesis) return;
   const speech = new SpeechSynthesisUtterance(text);

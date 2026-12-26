@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#008080">
+<meta name="theme-color" content="#0b0b0d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -14,7 +14,7 @@
 <title>Dum Sharaads</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Cinzel:wght@600;900&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="title">
@@ -23,18 +23,13 @@
 
 <section id="title">
   <h1>Dum<br>Sharaads</h1>
-  <div class="window">
-    <div class="bar">Start menu</div>
-    <div class="inside">
-      <p>Hold the phone to your forehead, screen facing your friends. They give the clues, you guess the word.
-        Tilt forward when you get it, backward to skip.</p>
-      <button type="button" id="start" class="main">Start</button>
-      <button type="button" id="camera" aria-pressed="false">Camera: off</button>
-    </div>
-  </div>
+  <p class="billing">Hold the phone to your forehead, screen facing your friends. They give the clues, you guess the word.
+    Tilt forward when you get it, backward to skip.</p>
+  <button type="button" id="start" class="main">Start</button>
+  <button type="button" id="camera" aria-pressed="false">Camera: off</button>
   <!-- Hidden when the game was opened from the home screen -->
-  <div class="window" id="add-panel">
-    <div class="bar">Add to home screen (Trust us, it helps)</div>
+  <div class="panel" id="add-panel">
+    <h2>Add to home screen (Trust us, it helps)</h2>
     <div class="inside">
       <ol class="install-steps"></ol>
       <button type="button" id="add" hidden>Add to home screen</button>
@@ -43,12 +38,12 @@
 </section>
 
 <section id="setup">
-  <div class="window">
-    <div class="bar">Pick your bundle</div>
+  <div class="panel">
+    <h2>Pick your bundle</h2>
     <div class="inside" id="bundles" role="group" aria-label="Bundle"></div>
   </div>
-  <div class="window">
-    <div class="bar">Set the timer</div>
+  <div class="panel">
+    <h2>Set the timer</h2>
     <div class="inside">
       <output id="seconds" for="timer"></output>
       <input type="range" id="timer" aria-label="Seconds per turn">
@@ -61,17 +56,16 @@
   </div>
 </section>
 
-<!-- 3-2-1: time to get the phone up to your forehead -->
+<!-- The 3-2-1 of an old film reel: time to get the phone up to your forehead -->
 <section id="leader">
-  <div id="count">3</div>
-  <div id="cue"></div>
-  <div id="loading"><i></i></div>
-  <p id="leader-note">Phone to forehead</p>
+  <div id="reel"><span id="count">3</span></div>
+  <p class="meta" id="leader-note">Phone to forehead</p>
 </section>
 
 <section id="play">
-  <div class="bar" id="status">
-    <div id="bundle-name"></div>
+  <div id="clapper" aria-hidden="true"><i></i><i></i></div>
+  <div id="slate">
+    <div>Scene <b id="bundle-name"></b></div>
     <div>Got <b id="score">0</b></div>
     <div id="clock">Time <b id="time"></b></div>
   </div>
@@ -89,16 +83,12 @@
 </section>
 
 <section id="over">
-  <div class="window">
-    <div class="bar">Time&rsquo;s up</div>
-    <div class="inside">
-      <p id="total"></p>
-      <ul id="results"></ul>
-      <div class="row">
-        <button type="button" id="home">Start menu</button>
-        <button type="button" id="again" class="main">Play again</button>
-      </div>
-    </div>
+  <h1 class="wrap">That&rsquo;s a wrap</h1>
+  <p id="total"></p>
+  <ul id="results"></ul>
+  <div class="row">
+    <button type="button" id="again" class="main">Next take</button>
+    <button type="button" id="home">Start menu</button>
   </div>
 </section>
 
@@ -109,8 +99,8 @@
 </div>
 
 <!-- Opened from the mid-round reminder when the browser has no install prompt of its own -->
-<dialog id="install" class="window" aria-labelledby="install-title">
-  <div class="bar" id="install-title">Add to home screen</div>
+<dialog id="install" class="panel" aria-labelledby="install-title">
+  <h2 id="install-title">Add to home screen</h2>
   <div class="inside">
     <ol class="install-steps"></ol>
     <button type="button" id="install-close" class="main">Done</button>
