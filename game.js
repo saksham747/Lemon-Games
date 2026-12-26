@@ -201,10 +201,22 @@ function nextWord() {
   setWord(word);
 }
 
-function endRound() {
+function stopRound() {
   camera.stopRecording();
   wake.off();
   install.hideReminder();
+}
+
+// Esc: drop this round without a score and go back to the bundle and timer screen
+function quitRound() {
+  if (screen_ !== "leader" && screen_ !== "play") return;
+  stopRound();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  show("setup");
+}
+
+function endRound() {
+  stopRound();
   buzzer();
   music.play("over", OVER_DELAY);
   const n = guessed.length;
@@ -467,12 +479,14 @@ $("back").addEventListener("click", () => show("title"));
 $("play-button").addEventListener("click", startRound);
 $("again").addEventListener("click", startRound);
 $("home").addEventListener("click", () => show("title"));
+$("quit").addEventListener("click", quitRound);
 $("tilt").addEventListener("click", tiltForward);          // for when there is no motion sensor
 $("skip").addEventListener("click", tiltBackward);
 addEventListener("keydown", e => {                         // the same on a computer: down and up arrows
   if (e.repeat) return;
   if (e.key === "ArrowDown") tiltForward();
   if (e.key === "ArrowUp") tiltBackward();
+  if (e.key === "Escape" && !$("install").open) quitRound();   // with the instructions open, Esc closes those
 });
 
 // ---------------------------------------------------------------- 7. CAMERA
