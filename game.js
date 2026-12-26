@@ -28,7 +28,7 @@ const CUES         = [          // heard at 3, 2 and 1: where each word is in th
 ];
 const COUNTDOWN    = CUES.length;                      // seconds to get the phone up to your forehead
 const BOARD_TIME   = 0.8;       // seconds the gold "got it" or red "skipped" board stays up before the next word
-const END_HOLD     = 2;         // seconds the End button must be held, so a stray finger does not end the round
+const END_HOLD     = 1;         // seconds the End button must be held, so a stray finger does not end the round
 const LOW_TIME     = 7;         // the clock turns red and tick-tocks for the last this-many seconds
 const OVER_DELAY   = 1;         // seconds the buzzer gets to itself before the game over music
 const MUSIC_VOLUME = 0.5;       // 0 to 1 (iPhones ignore this and use the volume buttons)
@@ -514,7 +514,7 @@ addEventListener("keydown", e => {                         // the same on a comp
 });
 
 // ---------------------------------------------------------------- 7. CAMERA
-// PLACEHOLDER: the button only remembers your choice. Nothing is recorded yet.
+// PLACEHOLDER, for later: the button is hidden in index.html, and nothing is recorded yet.
 const camera = {
   on: false,
   toggle() {
