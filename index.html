@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0d0d14">
+<title>Airlift (working title)</title>
+<style>
+  html, body { margin: 0; background: #0d0d14; overscroll-behavior: none; }
+  /* The page fills the screen and cannot scroll or bounce. The padding keeps the game clear of a phone's notch and
+     rounded corners. game.js sizes the canvas to fill what is left, and the canvas centres in it. */
+  body {
+    position: fixed; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  canvas { display: block; background: #000; }
+
+  /* Switch off the shortcuts iPhones, iPads and Android phones add to touches: double-tap zoom, pinch zoom, the
+     magnifier and the copy/share menu from a long press, text selection, tap flashes. (game.js blocks the rest.) */
+  * {
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-user-drag: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* On-screen buttons: only shown on touch screens (game.js adds the class "touch"; try it on a computer with ?touch).
+     They sit on top of the game, see-through. */
+  :root { --btn: clamp(44px, 15vh, 72px); --gap: 12px; }
+  #controls { display: none; position: fixed; inset: 0; pointer-events: none; }
+  .touch #controls { display: block; }
+  .pad { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: var(--gap); }
+  #pad-left  { left:  max(12px, env(safe-area-inset-left)); }
+  #pad-right { right: max(12px, env(safe-area-inset-right)); }
+  .btn {
+    pointer-events: auto; box-sizing: border-box; width: var(--btn); height: var(--btn);
+    display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; border-radius: 0;
+    background: rgba(255, 255, 255, 0.14); border: 2px solid rgba(255, 255, 255, 0.55); color: #fff;
+    font: bold 13px sans-serif; letter-spacing: 1px;
+  }
+  .btn[data-key="fire"] { border-radius: 50%; }   /* the fire buttons are round, the rest stay angular */
+  .btn.down { background: rgba(255, 255, 255, 0.42); }
+  .btn svg { width: 46%; height: 46%; fill: #fff; opacity: 0.9; pointer-events: none; }
+
+  /* Held upright, a phone shows this instead of the game */
+  #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #0d0d14; color: #fff; font: 20px sans-serif; text-align: center; align-items: center; justify-content: center; }
+  @media (orientation: portrait) { .touch #rotate { display: flex; } }
+  body.menu #controls { display: none !important; }   /* the start menu has its own buttons */
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="450"></canvas>
+
+<!-- Left thumb: tilt, with a fire button beside it. Right thumb: thrust, with a fire button beside it. -->
+<div id="controls">
+  <div class="pad" id="pad-left">
+    <button type="button" class="btn" data-key="left" aria-label="Left"><svg viewBox="0 0 100 100"><polygon points="80,10 20,50 80,90"/></svg></button>
+    <button type="button" class="btn" data-key="right" aria-label="Right"><svg viewBox="0 0 100 100"><polygon points="20,10 80,50 20,90"/></svg></button>
+    <button type="button" class="btn" data-key="fire" aria-label="Fire">FIRE</button>
+  </div>
+  <div class="pad" id="pad-right">
+    <button type="button" class="btn" data-key="fire" aria-label="Fire">FIRE</button>
+    <button type="button" class="btn" data-key="down" aria-label="Down"><svg viewBox="0 0 100 100"><polygon points="10,20 50,80 90,20"/></svg></button>
+    <button type="button" class="btn" data-key="up" aria-label="Up"><svg viewBox="0 0 100 100"><polygon points="10,80 50,20 90,80"/></svg></button>
+  </div>
+</div>
+<div id="rotate">Turn your phone sideways to play</div>
+
+<script src="game.js?v=2"></script>
+</body>
+</html>
