@@ -1,7 +1,7 @@
 "use strict";
 
 /* =====================================================================
-   AIRLIFT (working title): fly a helicopter, rope up stranded people,
+   KOPTER: fly a helicopter, rope up stranded people,
    land them safely on the green finish pad at the far right.
    Everything is in this one file. Read it top to bottom:
      1. Settings        (every number you will want to tweak)
@@ -17,8 +17,8 @@
 // ---------------------------------------------------------------- 1. SETTINGS
 let VIEW_W = 800;                     // width of the canvas in game pixels: it changes to match the shape of the screen (see resizeCanvas)
 const VIEW_H = 450;                   // height of the canvas in game pixels
-const MIN_ASPECT = 16 / 9;            // the narrowest shape (width / height) the game fills: anything narrower gets bars top and bottom
-const MAX_ASPECT = 2.4;               // the widest shape it fills: anything wider gets bars at the sides
+const MIN_ASPECT = 1.3;               // the narrowest shape (width / height) the game fills (an iPad is 1.33): anything narrower gets bars top and bottom
+const MAX_ASPECT = 3.2;               // the widest shape it fills (long phones are about 2.2, some folding phones 2.6): anything wider gets bars at the sides
 const WORLD_H = 450;                  // height of the playable world (terrain and sky) in world pixels
 
 // Water is the base of every level. It counts as ground: touching it (or a missile hitting it) blows up, like any crash.
@@ -459,28 +459,35 @@ const ctx = canvas.getContext("2d");
 // A fixed 800 x 450 canvas that the browser stretches looks blurry. All drawing code still thinks in VIEW_W x VIEW_H;
 // renderScale converts that to real pixels.
 let renderScale = 1;
+let safe = { l: 0, r: 0, t: 0, b: 0 };   // game pixels the notch / rounded corners cover on each side: the writing stays clear of them
 let buttonStrip = 0;   // game pixels at the bottom of the canvas covered by the touch buttons (0 on desktop)
 function resizeCanvas() {
-  const pad = getComputedStyle(document.body);   // the page leaves room for notches and rounded corners as padding
-  const availW = document.body.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
-  const availH = document.body.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+  // The canvas covers the whole screen, notch and all (the world is drawn right to the edges). Only the writing and the
+  // buttons keep clear of the notch and rounded corners: 'safe' says how far, in game pixels.
+  const pad = getComputedStyle(document.body);   // the page's padding is the notch / corner allowance (see index.html)
+  const availW = document.body.clientWidth, availH = document.body.clientHeight;
   const aspect = clamp(availW / availH, MIN_ASPECT, MAX_ASPECT);
-  const cssW = Math.min(availW, availH * aspect);
+  const cssW = Math.min(availW, availH * aspect), cssH = cssW / aspect;
   canvas.style.width = cssW + "px";
-  canvas.style.height = cssW / aspect + "px";
+  canvas.style.height = cssH + "px";
   VIEW_W = Math.round(VIEW_H * aspect);
-  const pixelW = Math.min(TOUCH ? 1280 : 2560, Math.round(cssW * (window.devicePixelRatio || 1)));   // phones draw fewer pixels to stay fast
+  // Phones draw about 0.9 million pixels, whatever their shape, to stay fast; computers draw up to 2560 across.
+  const pixelW = Math.min(TOUCH ? Math.round(Math.sqrt(900000 * aspect)) : 2560, Math.round(cssW * (window.devicePixelRatio || 1)));
   canvas.width = pixelW;
   canvas.height = Math.round(pixelW / aspect);
   renderScale = pixelW / VIEW_W;
+  const toGame = VIEW_H / cssH;                  // css pixels -> game pixels
+  const edge = v => Math.max(0, parseFloat(v) || 0) * toGame;
+  safe = { l: edge(pad.paddingLeft), r: edge(pad.paddingRight), t: edge(pad.paddingTop), b: edge(pad.paddingBottom) };
   // On touch screens the buttons sit on top of the canvas. Measure how far up the highest one reaches and keep exactly
   // that strip clear of the game, so this works for any screen shape and button size without a fixed guess.
   buttonStrip = 0;
   if (TOUCH) {
     const canvasBottom = canvas.getBoundingClientRect().bottom;
     for (const b of document.querySelectorAll("#controls .btn")) {
+      if (b.offsetParent === null) continue;       // a hidden button (no missiles on this level) does not count
       const reach = canvasBottom - b.getBoundingClientRect().top + BUTTON_CLEARANCE;   // css pixels
-      buttonStrip = Math.max(buttonStrip, reach * VIEW_H / (cssW / aspect));            // game pixels
+      buttonStrip = Math.max(buttonStrip, reach * toGame);                              // game pixels
     }
     buttonStrip = clamp(buttonStrip, 0, VIEW_H * 0.45);
   }
@@ -494,7 +501,9 @@ let levelTime = 0;      // seconds since the level started
 let camX = 0, camY = 0; // top-left corner of what the camera sees, in world pixels
 let shake = 0;          // screen shake: 1 right after an explosion, 0 when it is over
 let heli, survivors, particles, streaks, enemies, missiles;   // missiles: yours AND the enemies' (see 'owner')
-let menuSel = 0;   // the level highlighted in the start menu
+let menuHelp = false;     // true while the "Add to Home Screen" steps are showing
+let installPrompt = null; // Chrome's install prompt, kept until the player taps the button
+let installed = false;
 let rain = [];   // rain drops on the screen: { x, y, spd }
 let lock = { target: null, time: 0 }; // what the missile lock is on, and for how long
 
@@ -552,45 +561,36 @@ function loadLevel(i) {
 function showMenu() {
   loadLevel(0);
   state = "menu";
-  document.body.classList.add("menu");      // hides the touch buttons (see index.html)
+  setHelp(false);
+  refreshMenu();
+  document.body.classList.add("menu");      // shows the menu (HTML in index.html, so it also works held upright) and hides the game and its buttons
 }
-function menuLayout() {
-  const n = LEVELS.length, size = 44, gap = 10, total = n * size + (n - 1) * gap, x0 = VIEW_W / 2 - total / 2;
-  return {
-    squares: LEVELS.map((_, i) => ({ x: x0 + i * (size + gap), y: 214, w: size, h: size, i })),
-    start: { x: VIEW_W / 2 - 130, y: 288, w: 260, h: 50 },
-  };
+const byId = id => document.getElementById(id);
+function startFlying() {
+  unlockAudio();
+  goFullscreen();       // on Android this also turns the phone sideways; on an iPhone the 'turn your phone' message does that job
+  loadLevel(0);
 }
-function menuPill() { return { x: VIEW_W / 2 - 32, y: 8, w: 64, h: 22 }; }   // the small MENU button at the top of the screen while playing
-function drawMenu() {
-  ctx.fillStyle = "rgba(4,8,22,0.38)";               // calm the backdrop so the writing reads
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  const pw = Math.min(VIEW_W - 24, 600), px = VIEW_W / 2 - pw / 2;
-  ctx.fillStyle = "rgba(6,10,24,0.62)"; ctx.fillRect(px, 40, pw, 372);
-  ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 2; ctx.strokeRect(px, 40, pw, 372);
-  ctx.fillStyle = PAD_START_COLOR; ctx.fillRect(px, 40, pw, 6);                 // a yellow start-pad stripe along the top, a green finish stripe below
-  ctx.fillStyle = PAD_FINISH_COLOR; ctx.fillRect(px, 406, pw, 6);
-  ctx.font = "bold 72px system-ui, sans-serif"; ctx.textAlign = "center";       // the title, with a hard angular shadow
-  ctx.fillStyle = "#000"; ctx.fillText("AIRLIFT", VIEW_W / 2 + 4, 124 + 4);
-  ctx.fillStyle = "#fff"; ctx.fillText("AIRLIFT", VIEW_W / 2, 124);
-  text("Rescue flights over the sea", VIEW_W / 2, 156, 17, "#cfd8f5", "center");
-  text("Choose a level", VIEW_W / 2, 204, 14, "#cfd8f5", "center");
-  const lay = menuLayout();
-  for (const q of lay.squares) {
-    const sel = q.i === menuSel;
-    ctx.fillStyle = sel ? PAD_START_COLOR : "rgba(255,255,255,0.12)"; ctx.fillRect(q.x, q.y, q.w, q.h);
-    ctx.strokeStyle = sel ? PAD_FINISH_COLOR : "rgba(255,255,255,0.5)"; ctx.lineWidth = sel ? 3 : 2; ctx.strokeRect(q.x, q.y, q.w, q.h);
-    text(String(q.i + 1), q.x + q.w / 2, q.y + 30, 22, sel ? "#111" : "#fff", "center");
-  }
-  const b = lay.start;
-  ctx.fillStyle = PAD_FINISH_COLOR; ctx.fillRect(b.x, b.y, b.w, b.h);
-  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
-  text("PLAY LEVEL " + (menuSel + 1), b.x + b.w / 2, b.y + 33, 22, "#fff", "center");
-  const help = TOUCH ? ["Tap a level to start", "In a level: Left / Right tilt, Up / Down thrust"]
-                     : ["Left / Right: choose    Enter: play    1-" + LEVELS.length + ": jump to a level", "Fly: arrows or WASD    F: fire    M: mute    R: restart    Esc: menu"];
-  help.forEach((line, i) => text(line, VIEW_W / 2, 366 + i * 22, 14, "#cfd8f5", "center"));
+function setHelp(on) { menuHelp = on; byId("menu-main").hidden = on; byId("menu-steps").hidden = !on; }
+// The steps for putting the game on the home screen. They differ for iPhone / iPad (Safari) and Android (Chrome).
+function refreshMenu() {
+  byId("home").hidden = byId("home-note").hidden = !canAddHome();
+  const steps = IS_IOS
+    ? ["Open this page in <b>Safari</b> (not inside another app).",
+       "Tap the <b>Share</b> button: the square with an arrow pointing up.",
+       "Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.",
+       "Open Kopter from your home screen. It plays full screen."]
+    : ["Open this page in <b>Chrome</b>.",
+       "Tap the <b>menu</b>: the three dots at the top right.",
+       "Tap <b>Add to Home screen</b> (or <b>Install app</b>), then confirm.",
+       "Open Kopter from your home screen. It plays full screen."];
+  byId("steps-list").innerHTML = steps.map(t => "<li>" + t + "</li>").join("");
+  byId("steps-platform").textContent = IS_IOS ? "iPhone / iPad" : "Android";
 }
-
+byId("start").addEventListener("click", startFlying);
+byId("home").addEventListener("click", () => addToHomeScreen());
+byId("steps-back").addEventListener("click", () => setHelp(false));
+function menuPill() { return { x: VIEW_W / 2 - 32, y: 8 + safe.t, w: 64, h: 22 }; }   // the small MENU button at the top of the screen while playing
 // The tips shown for the first seconds of a level (chosen by level.hint)
 const HINTS = {
   flight: {
@@ -662,11 +662,9 @@ const KEYMAP = {
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", KeyF: "fire", KeyX: "fire",
 };
 window.addEventListener("keydown", e => {
-  if (state === "menu") {                                   // the start menu: arrows choose, Enter / Space starts, 1-9 jump to a level
-    if (e.code === "ArrowLeft" || e.code === "KeyA") menuSel = (menuSel + LEVELS.length - 1) % LEVELS.length;
-    else if (e.code === "ArrowRight" || e.code === "KeyD") menuSel = (menuSel + 1) % LEVELS.length;
-    else if (/^Digit[1-9]$/.test(e.code) && +e.code.slice(5) <= LEVELS.length) loadLevel(+e.code.slice(5) - 1);
-    else if (e.code === "Enter" || e.code === "Space") loadLevel(menuSel);
+  if (state === "menu") {                                   // the start menu: Enter / Space starts flying; any key closes the home-screen steps
+    if (menuHelp) setHelp(false);
+    else if (e.code === "Enter" || e.code === "Space") startFlying();
     if (e.code === "KeyM") toggleMute();
     unlockAudio();
     e.preventDefault();
@@ -704,6 +702,18 @@ function advance() {
 const TOUCH = matchMedia("(pointer: coarse)").matches || /[?&]touch\b/.test(location.search);
 if (TOUCH) document.body.classList.add("touch");
 
+// Home screen: the game can be added to a phone's home screen and then plays truly full screen.
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const IS_STANDALONE = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true;
+function canAddHome() { return TOUCH && !IS_STANDALONE && !installed; }   // phones and tablets only, and not once it is already a home-screen app
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });   // Chrome on Android: lets the button install in one tap
+window.addEventListener("appinstalled", () => { installed = true; installPrompt = null; });
+function addToHomeScreen() {
+  if (installPrompt) { const p = installPrompt; installPrompt = null; p.prompt(); }   // Android with the prompt ready
+  else setHelp(true);                                                                // iPhone / iPad, or no prompt yet: show the steps
+}
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
 // A key stays pressed while at least one finger is on any button for it (fire has two buttons).
 const fingers = {};   // key -> the fingers (pointer ids) currently pressing it
 for (const el of document.querySelectorAll("[data-key]")) {
@@ -731,20 +741,10 @@ function viewPoint(e) {    // where a pointer is on the canvas, in game pixels
   const r = canvas.getBoundingClientRect();
   return [(e.clientX - r.left) / r.width * VIEW_W, (e.clientY - r.top) / r.height * VIEW_H];
 }
-canvas.addEventListener("pointermove", e => {
-  if (state !== "menu") return;
-  const [vx, vy] = viewPoint(e);
-  for (const q of menuLayout().squares) if (inRect(q, vx, vy)) menuSel = q.i;
-});
 canvas.addEventListener("pointerdown", e => {
   unlockAudio();
   const [vx, vy] = viewPoint(e);
-  if (state === "menu") {
-    const lay = menuLayout();
-    for (const q of lay.squares) if (inRect(q, vx, vy)) { loadLevel(q.i); return; }
-    if (inRect(lay.start, vx, vy)) loadLevel(menuSel);
-    return;
-  }
+  if (state === "menu") return;
   if (inRect(menuPill(), vx, vy)) { showMenu(); return; }
   if (!TOUCH || state === "play" || stateTime < 0.6) return;
   if (state === "won" || state === "end") advance(); else loadLevel(levelIndex);
@@ -759,7 +759,7 @@ if (TOUCH) {
   let lastTouchEnd = 0;
   document.addEventListener("touchend", e => {
     unlockAudio();
-    goFullscreen();
+    if (state !== "menu") goFullscreen();    // from the menu, the Start button does it (and it stays upright until then)
     const now = Date.now();
     if (now - lastTouchEnd < 400) e.preventDefault();   // a second quick tap would zoom in
     lastTouchEnd = now;
@@ -952,7 +952,6 @@ function update(dt) {
     updateCombat(realDt);
     checkWin();
   }
-  else if (state === "menu") heli.rotor += realDt * 14;   // the helicopter idles on its pad behind the menu
   updateParticles(dt);
   updateStreaks(dt);
   updateRain(dt);
@@ -1584,6 +1583,7 @@ function drawLock() {
 }
 
 function draw() {
+  if (state === "menu") return;      // the menu is HTML, the canvas is hidden behind it
   ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
   const t = levelTime;
 
@@ -1685,7 +1685,7 @@ function draw() {
 
   drawRain();
   drawWindStreaks();
-  if (state === "menu") drawMenu(); else drawHud();
+  drawHud();
 }
 
 // Adds the outline of the ground (everything below the terrain line) to the current path.
@@ -1794,17 +1794,18 @@ function text(str, x, y, size, color, align) {
 }
 
 function drawHud() {
-  text("Level " + (levelIndex + 1) + "/" + LEVELS.length + ": " + level.name, 14, 26, 16);
-  if (survivors.length) text("Aboard " + aboardCount() + "/" + survivors.length + (lostCount() ? "   Lost " + lostCount() : ""), 14, 48, 16, "#8be28b");
-  text("Armor", 14, 70, 16);
+  const SL = 14 + safe.l, SR = 14 + safe.r, ST = safe.t;   // margins that keep the writing clear of the notch
+  text("Level " + (levelIndex + 1) + "/" + LEVELS.length + ": " + level.name, SL, 26 + ST, 16);
+  if (survivors.length) text("Aboard " + aboardCount() + "/" + survivors.length + (lostCount() ? "   Lost " + lostCount() : ""), SL, 48 + ST, 16, "#8be28b");
+  text("Armor", SL, 70 + ST, 16);
   for (let i = 0; i < HELI_HP; i++) {
     ctx.fillStyle = i < heli.hp ? "#fff" : "rgba(255,255,255,0.25)";
-    ctx.fillRect(76 + i * 16, 58, 12, 12);
+    ctx.fillRect(SL + 62 + i * 16, 58 + ST, 12, 12);
   }
   // Wind readout: a left-pointing arrow that gets longer with the wind
   const wind = level.wind || 0;
   if (wind > 0) {
-    const L = clamp(wind * 0.8, 12, 80), x0 = VIEW_W - 14 - L, y0 = 22;
+    const L = clamp(wind * 0.8, 12, 80), x0 = VIEW_W - SR - L, y0 = 22 + ST;
     ctx.fillStyle = "#fff";
     ctx.beginPath();
     [[x0, y0], [x0 + 9, y0 - 6], [x0 + 9, y0 - 2], [x0 + L, y0 - 2], [x0 + L, y0 + 2], [x0 + 9, y0 + 2], [x0 + 9, y0 + 6]]
@@ -1812,7 +1813,7 @@ function drawHud() {
     ctx.closePath(); ctx.fill();
     text("Wind " + wind, x0 - 8, y0 + 5, 14, "#fff", "right");
   } else {
-    text("Wind calm", VIEW_W - 14, 27, 14, "#fff", "right");
+    text("Wind calm", VIEW_W - SR, 27 + ST, 14, "#fff", "right");
   }
 
   // The small MENU button (tap it, or press Esc)
@@ -1865,7 +1866,7 @@ if (/[?&]level=/.test(location.search)) loadLevel(startLevel); else showMenu(); 
 requestAnimationFrame(frame);
 
 // Test hook: lets an automated test step the game and read its state. Does nothing for players.
-window.__airlift = {
+window.__kopter = {
   keys, update, draw, loadLevel, groundY, ropeTip, padAt, DT, seedRandom, soundLog, soundBuffers, toggleMute, rotorSpeed, rotorSoundParams, createRotorSound,
   view: () => ({ camX, camY, Z: effZoom(), VIEW_W, VIEW_H, buttonStrip }),
   get: () => ({ state, levelIndex, heli, survivors, level, aboard: aboardCount(), enemies, missiles, lock, particles }),

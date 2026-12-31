@@ -8,7 +8,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0d0d14">
-<title>Airlift (working title)</title>
+<title>Kopter</title>
+<meta name="apple-mobile-web-app-title" content="Kopter">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   html, body { margin: 0; background: #0d0d14; overscroll-behavior: none; }
   /* The page fills the screen and cannot scroll or bounce. The padding keeps the game clear of a phone's notch and
@@ -17,7 +20,8 @@
     position: fixed; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; overflow: hidden;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
-  canvas { display: block; background: #000; }
+  /* The canvas covers the whole screen, centred on it (the padding above is only the notch allowance, which the writing respects) */
+  canvas { display: block; background: #000; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 
   /* Switch off the shortcuts iPhones, iPads and Android phones add to touches: double-tap zoom, pinch zoom, the
      magnifier and the copy/share menu from a long press, text selection, tap flashes. (game.js blocks the rest.) */
@@ -48,8 +52,44 @@
 
   /* Held upright, a phone shows this instead of the game */
   #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #0d0d14; color: #fff; font: 20px sans-serif; text-align: center; align-items: center; justify-content: center; }
-  @media (orientation: portrait) { .touch #rotate { display: flex; } }
+  @media (orientation: portrait) { .touch:not(.menu) #rotate { display: flex; } }   /* the start menu works held upright; the game does not */
+
+  /* The start menu: a sunset sky and the sea, with a panel striped yellow (start pad) and green (finish pad). Everything is sized
+     from the screen's shorter side (vmin), so it fits a phone held either way. */
+  #menu {
+    display: none; position: fixed; inset: 0; z-index: 5; box-sizing: border-box; align-items: center; justify-content: center; text-align: center;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: linear-gradient(#2a3a68 0%, #c4656b 62%, #f2a65a 100%); color: #fff; font-family: system-ui, sans-serif;
+  }
+  body.menu #menu { display: flex; }
+  #menu .sea {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 15%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='10'%3E%3Cpath d='M0 9 L24 1 L48 9' fill='none' stroke='%238fd0ff' stroke-width='3'/%3E%3C/svg%3E") repeat-x top, #2a6fb0;
+    animation: wave 2.4s linear infinite;
+  }
+  @keyframes wave { to { background-position: 48px 0, 0 0; } }
+  #menu .panel {
+    position: relative; box-sizing: border-box; width: min(92%, 520px); padding: clamp(14px, 4vmin, 32px) clamp(14px, 4vmin, 30px);
+    background: rgba(6, 10, 24, 0.66); border: 2px solid rgba(255, 255, 255, 0.35); border-top: 6px solid #f2d24b; border-bottom: 6px solid #3fbf5a;
+    display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 2.4vmin, 18px);
+  }
+  #menu svg.copter { width: clamp(90px, 30vmin, 210px); height: auto; }
+  @media (max-height: 460px) { #menu svg.copter { display: none; } }   /* a phone held sideways has no room for the picture */
+  #menu h1 { margin: 0; font-size: clamp(44px, 16vmin, 92px); line-height: 1; letter-spacing: 3px; text-shadow: 4px 4px 0 #000; }
+  #menu .tag { margin: 0; font-size: clamp(14px, 3.4vmin, 19px); color: #cfd8f5; }
+  #menu button {
+    box-sizing: border-box; width: 100%; max-width: 340px; border-radius: 0; color: #fff; font: bold clamp(16px, 4vmin, 21px) system-ui, sans-serif;
+    padding: clamp(10px, 2.6vmin, 16px) 12px; border: 2px solid #fff; background: rgba(255, 255, 255, 0.12); cursor: pointer;
+  }
+  #menu button#start { background: #3fbf5a; font-size: clamp(22px, 6vmin, 30px); padding: clamp(12px, 3.4vmin, 20px) 12px; letter-spacing: 1px; }
+  #menu .note { margin: 0; font-size: clamp(12px, 3vmin, 15px); color: #cfd8f5; }
+  #menu h2 { margin: 0; font-size: clamp(20px, 5vmin, 28px); }
+  #menu ol { margin: 0; padding-left: 1.4em; text-align: left; font-size: clamp(14px, 3.6vmin, 18px); line-height: 1.45; }
+  #menu ol li { margin-bottom: 0.5em; }
+  #menu .platform { margin: 0; color: #ffe08a; font-size: clamp(13px, 3.2vmin, 16px); }
+  #menu .stack { display: flex; flex-direction: column; align-items: center; gap: inherit; width: 100%; }
   body.menu #controls { display: none !important; }   /* the start menu has its own buttons */
+  body.menu canvas { visibility: hidden; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -68,8 +108,36 @@
     <button type="button" class="btn" data-key="up" aria-label="Up"><svg viewBox="0 0 100 100"><polygon points="10,80 50,20 90,80"/></svg></button>
   </div>
 </div>
+<!-- The start menu (shown by game.js). It is HTML so it also works with the phone held upright. -->
+<div id="menu">
+  <div class="sea"></div>
+  <div class="panel">
+    <div class="stack" id="menu-main">
+      <svg class="copter" viewBox="0 0 400 200" aria-hidden="true">
+        <g fill="#000">
+          <polygon points="60,130 115,85 215,78 255,108 255,142 215,172 90,172"/>
+          <polygon points="255,108 340,92 346,114 255,138"/>
+          <polygon points="326,94 356,52 370,60 350,112"/>
+          <rect x="30" y="48" width="250" height="11"/><rect x="132" y="58" width="12" height="22"/>
+          <rect x="60" y="188" width="200" height="9"/><rect x="100" y="170" width="9" height="20"/><rect x="200" y="170" width="9" height="20"/>
+        </g>
+      </svg>
+      <h1>KOPTER</h1>
+      <p class="tag">Rescue flights over the sea</p>
+      <button type="button" id="start">START FLYING</button>
+      <button type="button" id="home" hidden>Add to Home Screen</button>
+      <p class="note" id="home-note" hidden>Plays full screen, like an app</p>
+    </div>
+    <div class="stack" id="menu-steps" hidden>
+      <h2>Add Kopter to your home screen</h2>
+      <ol id="steps-list"></ol>
+      <p class="platform" id="steps-platform"></p>
+      <button type="button" id="steps-back">Back</button>
+    </div>
+  </div>
+</div>
 <div id="rotate">Turn your phone sideways to play</div>
 
-<script src="game.js?v=2"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
